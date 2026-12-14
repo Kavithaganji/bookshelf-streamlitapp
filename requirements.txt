@@ -1,0 +1,9 @@
+requests
+pandas
+numpy
+pyarrow
+boto3
+python-dotenv
+ipykernel
+streamlit
+plotly
