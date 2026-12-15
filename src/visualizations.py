@@ -19,6 +19,7 @@ def apply_chart_style(fig, height=400):
 
     fig.update_layout(
         template="plotly_white",
+        autosize=True,
         height=height,
         paper_bgcolor=BACKGROUND_COLOR,
         plot_bgcolor=BACKGROUND_COLOR,
@@ -38,6 +39,31 @@ def apply_chart_style(fig, height=400):
     )
 
     return fig
+LANGUAGE_NAMES = {
+    "eng": "English", "fre": "French", "fra": "French", "spa": "Spanish",
+    "ger": "German", "deu": "German", "ita": "Italian", "por": "Portuguese",
+    "jpn": "Japanese", "chi": "Chinese", "zho": "Chinese", "rus": "Russian",
+    "hin": "Hindi", "tel": "Telugu", "ara": "Arabic", "dut": "Dutch",
+    "nld": "Dutch"
+}
+
+
+def display_list(values, translate=False):
+    """Combine the book-level list values safely for a hover label."""
+    items = set()
+    for value in values:
+        if isinstance(value, (list, tuple, set)) or hasattr(value, "tolist"):
+            try:
+                current = list(value)
+            except TypeError:
+                current = []
+            for item in current:
+                if item is not None and str(item).strip():
+                    key = str(item).strip()
+                    items.add(LANGUAGE_NAMES.get(key.lower(), key) if translate else key)
+    return ", ".join(sorted(items)) if items else "Not available"
+
+
 def ranking_chart(
     df,
     group_by="Books",
@@ -113,6 +139,18 @@ def ranking_chart(
         if ranking.empty:
             return None
 
+        # Aggregate book metadata at the same grouping level as the ranking.
+        # For author rankings, genres and languages span the author's ranked books.
+        metadata = (
+            df_rank.groupby(group_columns, dropna=True)
+            .agg(
+                genres_hover=("genres", lambda values: display_list(values))
+                #,languages_hover=("languages", lambda values: display_list(values, translate=True))
+            )
+            .reset_index()
+        )
+        ranking = ranking.merge(metadata, on=group_columns, how="left")
+
         # Keep axis labels compact; show the complete title and ID on hover.
         if group_by == "Books":
             ranking["full_label"] = (
@@ -150,13 +188,18 @@ def ranking_chart(
                 label_column: group_by
             },
             color_discrete_sequence=[PRIMARY_COLOR],
-            custom_data=["full_label"]
+            custom_data=["full_label", "genres_hover"]
         )
 
+        value_format = ",.2f" if rank_by == "average_rating" else ",.0f"
         fig.update_traces(
             textposition="outside",
             cliponaxis=False,
-            hovertemplate="%{customdata[0]}<br>%{x:,.0f}<extra></extra>"
+            hovertemplate=(
+                "<b>%{customdata[0]}</b><br>"
+                + metric_label + ": %{x:" + value_format + "}<br>"
+                + "Genres: %{customdata[1]}"
+            )
         )
 
         fig.update_yaxes(
@@ -166,7 +209,7 @@ def ranking_chart(
 
         fig = apply_chart_style(fig, height=455)
         fig.update_layout(
-            margin=dict(l=155, r=38, t=50, b=45),
+            margin=dict(l=125, r=32, t=50, b=45),
             uniformtext_minsize=9,
             uniformtext_mode="hide",
         )
@@ -469,7 +512,7 @@ def rating_distribution_pie(df):
                 "%{label}<br>%{value} books (%{percent})<extra></extra>"
             ),
             sort=False,
-            domain=dict(x=[0.10, 0.90], y=[0.20, 0.96]),
+            domain=dict(x=[0.08, 0.92], y=[0.22, 0.98]),
         )
         fig = apply_chart_style(fig, height=455)
         fig.update_layout(

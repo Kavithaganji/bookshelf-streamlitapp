@@ -68,8 +68,22 @@ div[data-testid="stSelectbox"] label,div[data-testid="stMultiSelect"] label {fon
 [data-baseweb="tab-list"] {background:#EAF0EE;border-radius:12px;padding:5px;gap:8px;}
 button[data-baseweb="tab"] {border-radius:9px;font-weight:650;color:#52677B;}
 button[data-baseweb="tab"][aria-selected="true"] {background:#FFFFFF;color:#147D83;box-shadow:0 2px 9px #20324716;}
-[data-testid="stPlotlyChart"] {background:#FFFFFF;border:1px solid #E5E9E7;border-radius:16px;
-  padding:10px;box-shadow:0 6px 20px rgba(32,50,71,.045);}
+/* Keep Plotly's measured width and height inside its Streamlit wrapper.
+   Padding on the outer widget creates a height mismatch and internal scrollbar. */
+[data-testid="stPlotlyChart"] {
+  background:#FFFFFF;
+  border:1px solid #E5E9E7;
+  border-radius:16px;
+  padding:0 !important;
+  margin:0;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-shadow:0 6px 20px rgba(32,50,71,.045);
+}
+[data-testid="stPlotlyChart"] > div {max-width:100%;min-width:0;}
+[data-testid="stHorizontalBlock"] > div {min-width:0;}
 hr {border-color:#DCE5E3 !important;}
 .hero {background:linear-gradient(112deg,#203247 0%,#244E5D 65%,#147D83 115%);
   border-radius:16px;padding:25px 30px 23px;color:white;margin:0 0 14px 0;
@@ -186,9 +200,10 @@ st.markdown("""
   <div class="eyebrow">Open Library · Interactive Collection Study</div>
   <h1>The Story Behind the Shelf</h1>
   <div class="hero-subtitle">A Data-Driven Journey Through Books, Readers, and Literary Trends</div>
-  <p>What makes a book stand out? Explore how literary genres and available
-  languages shape a curated collection—and discover which titles attract attention,
-  how ratings are distributed, and how publication patterns change over time.</p>
+  <p>What makes a book stand out? Explore how literary genres and publication
+  periods shape a curated collection—and discover which titles attract attention,
+  how reader ratings are distributed, and how publication patterns change over time.
+  Hover over the rankings to discover each book's genres and available languages.</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -225,25 +240,21 @@ if df.empty:
 # 7. GLOBAL SIDEBAR FILTERS
 # =====================================================
 
-# Empty selections represent the full collection. Streamlit runs callbacks
-# before widgets are instantiated, so the reset updates both display and data.
-def reset_filters():
-    st.session_state["genre_filter"] = []
-    st.session_state["language_filter"] = []
-
+# Empty genre selection and the full year range both mean "all books".
+# Reset callbacks run before Streamlit creates the widgets for this rerun.
 genre_options = sorted({
     genre for genres in df["genres"] for genre in genres
 })
-language_options = sorted({
-    language for languages in df["languages"] for language in languages
-})
-language_labels = {
-    "eng": "English", "fre": "French", "spa": "Spanish",
-    "ger": "German", "ita": "Italian", "por": "Portuguese",
-    "jpn": "Japanese", "chi": "Chinese", "rus": "Russian",
-    "hin": "Hindi", "tel": "Telugu", "ara": "Arabic",
-    "dut": "Dutch"
-}
+valid_years = pd.to_numeric(df["first_publish_year"], errors="coerce").dropna()
+full_year_range = (
+    (int(valid_years.min()), int(valid_years.max()))
+    if not valid_years.empty else None
+)
+
+def reset_filters():
+    st.session_state["genre_filter"] = []
+    if full_year_range and full_year_range[0] < full_year_range[1]:
+        st.session_state["year_filter"] = full_year_range
 
 with st.sidebar:
     st.subheader("🔎 Explore the Collection")
@@ -253,12 +264,21 @@ with st.sidebar:
         default=[], key="genre_filter", placeholder="All genres",
         help="Select one or more literary categories."
     )
-    selected_languages = st.multiselect(
-        "Available Language", options=language_options,
-        default=[], key="language_filter", placeholder="All languages",
-        format_func=lambda code: language_labels.get(code, code),
-        help="Filter books by available edition languages."
-    )
+    if full_year_range and full_year_range[0] < full_year_range[1]:
+        selected_year_range = st.slider(
+            "Publication Year",
+            min_value=full_year_range[0],
+            max_value=full_year_range[1],
+            value=full_year_range,
+            key="year_filter",
+            help="Narrow books by their first publication year. The full range includes books with missing years."
+        )
+    elif full_year_range:
+        selected_year_range = full_year_range
+        st.caption(f"Publication Year: {full_year_range[0]} (no range available)")
+    else:
+        selected_year_range = None
+        st.caption("Publication year data unavailable")
     st.button("Reset Filters", on_click=reset_filters, width="stretch")
     st.divider()
     st.caption("Source: Open Library Search API")
@@ -273,7 +293,10 @@ try:
     df_filtered = filter_books(
         df=df,
         selected_genres=selected_genres,
-        selected_languages=selected_languages
+        year_range=(
+            selected_year_range
+            if selected_year_range != full_year_range else None
+        )
     )
 except Exception:
     logger.exception("Failed to apply dashboard filters")
@@ -476,8 +499,8 @@ with tab3:
 
     st.markdown("""
     Investigate the distribution of book lengths,
-    and the relationship between book length,
-    average ratings, and reader engagement.
+    and the relationship between book length 
+    and average ratings.
     """)
 
     chart_col1, chart_col2 = st.columns([0.92, 1.08], gap="large", vertical_alignment="top")
@@ -568,15 +591,14 @@ with tab3:
 
                     interpretation = (
                         f"This indicates a {relationship} "
-                        f"{direction} linear relationship."
+                        f"{direction} linear relationship,"
                     )
 
                 st.info(
                     f"**Pearson correlation:** "
                     f"{correlation:.2f}. "
                     f"{interpretation} "
-                    f"Based on {len(correlation_data):,} "
-                    f"books with both values available. "
+                    f"based on values available. "
                     "Correlation does not imply causation."
                 )
 
