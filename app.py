@@ -202,8 +202,7 @@ st.markdown("""
   <div class="hero-subtitle">A Data-Driven Journey Through Books, Readers, and Literary Trends</div>
   <p>What makes a book stand out? Explore how literary genres and publication
   periods shape a curated collection—and discover which titles attract attention,
-  how reader ratings are distributed, and how publication patterns change over time.
-  Hover over the rankings to discover each book's genres and available languages.</p>
+  how reader ratings are distributed, and how publication patterns change over time.</p>
 </div>
 """, unsafe_allow_html=True)
 
