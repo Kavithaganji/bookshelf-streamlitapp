@@ -202,7 +202,8 @@ st.markdown("""
   <div class="hero-subtitle">A Data-Driven Journey Through Books, Readers, and Literary Trends</div>
   <p>What makes a book stand out? Explore how literary genres and publication
   periods shape a curated collection—and discover which titles attract attention,
-  how reader ratings are distributed, and how publication patterns change over time.</p>
+  how reader ratings are distributed, and how publication patterns change over time.
+  Hover over the rankings to discover each book's genres and available languages.</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -498,8 +499,8 @@ with tab3:
 
     st.markdown("""
     Investigate the distribution of book lengths,
-    and the relationship between book length 
-    and average ratings.
+    and the relationship between book length,
+    average ratings, and reader engagement.
     """)
 
     chart_col1, chart_col2 = st.columns([0.92, 1.08], gap="large", vertical_alignment="top")
@@ -590,14 +591,15 @@ with tab3:
 
                     interpretation = (
                         f"This indicates a {relationship} "
-                        f"{direction} linear relationship,"
+                        f"{direction} linear relationship."
                     )
 
                 st.info(
                     f"**Pearson correlation:** "
                     f"{correlation:.2f}. "
                     f"{interpretation} "
-                    f"based on values available. "
+                    f"Based on {len(correlation_data):,} "
+                    f"books with both values available. "
                     "Correlation does not imply causation."
                 )
 
@@ -828,79 +830,50 @@ with tab4:
 
 
 # =====================================================
-# 11. DYNAMIC SUMMARY AND KEY TAKEAWAYS
+# 11. CLOSING DATA STORY
 # =====================================================
 
 st.divider()
-st.subheader("Key Takeaways")
+st.subheader("What the Data Tells Us")
 
 try:
-
-    total_books = df_filtered["book_id"].nunique()
-
-    average_rating = df_filtered["average_rating"].mean()
-
-    median_pages = df_filtered["page_count"].median()
-
-    rated_books = df_filtered.dropna(
-        subset=["ratings_count"]
+    # Use the same filtered collection shown in the dashboard.
+    story_books = df_filtered.drop_duplicates(subset=["book_id"])
+    rated_books = story_books.copy()
+    rated_books["ratings_count"] = pd.to_numeric(
+        rated_books["ratings_count"], errors="coerce"
     )
-
-    rated_books = rated_books[
-        rated_books["ratings_count"] > 0
-    ]
-
-    st.markdown(
-        f"The selected collection contains "
-        f"**{total_books:,} unique books**."
-    )
-
-    if pd.notna(average_rating):
-
-        st.markdown(
-            f"The mean book-level rating is "
-            f"**{average_rating:.2f} out of 5**, "
-            "based on books with available rating data."
-        )
-
-    if pd.notna(median_pages):
-
-        st.markdown(
-            f"The median book length is "
-            f"**{median_pages:,.0f} pages**, "
-            "based on books with available page counts."
-        )
+    rated_books = rated_books[rated_books["ratings_count"] > 0]
 
     if not rated_books.empty:
-
-        most_rated_book = rated_books.sort_values(
-            "ratings_count",
-            ascending=False
-        ).iloc[0]
-
+        top_book = rated_books.loc[rated_books["ratings_count"].idxmax()]
         st.markdown(
-            f"**{most_rated_book['title']}** is the "
-            f"most-rated book in the current selection, "
-            f"with **{most_rated_book['ratings_count']:,.0f} "
-            f"ratings**."
+            f"The selected collection reveals patterns in book popularity "
+            f"and reader preferences. **{top_book['title']}** stands out "
+            f"as the most-rated book, with "
+            f"**{top_book['ratings_count']:,.0f} ratings**. "
+            "However, popularity does not necessarily mean higher reader satisfaction."
+        )
+    else:
+        st.markdown(
+            "The selected collection offers different perspectives on book "
+            "popularity and reader preferences. Rating counts are unavailable "
+            "for this selection, so a most-rated title cannot be identified."
         )
 
     st.markdown(
-        '<div class="story-note"><strong>Reading the story:</strong> '
-        'Use the sidebar filters to compare how the ranking, '
-        'rating distribution, and publication trend shift together. '
-        'These patterns describe a sampled Open Library collection, '
-        'not the entire book market.</div>',
-        unsafe_allow_html=True
+        "The rating distribution and book-length analysis help us understand "
+        "how books are evaluated and whether length is associated with ratings. "
+        "**Together, these views offer a fuller picture of reader engagement "
+        "than popularity alone.**"
     )
-
+    st.caption(
+        "Findings reflect the selected Open Library collection, "
+        "not the entire book market."
+    )
 except Exception:
-
-    logger.exception("Failed to generate summary")
-
-    st.warning(
-        "The collection summary is currently unavailable."
-    )
+    logger.exception("Failed to generate closing takeaway")
+    st.warning("The closing takeaway is currently unavailable.")
 
 
 # =====================================================
